@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a237e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PrestaControl">
+<meta name="description" content="Control de préstamos: quién paga, quién debe, quién abona y quién es moroso. Funciona sin internet.">
+<title>PrestaControl — Control de Préstamos</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --primario:#1a237e; --primario2:#283593; --acento:#00bfa5;
+  --peligro:#d32f2f; --ok:#2e7d32; --fondo:#f4f6fb; --tarjeta:#ffffff;
+  --texto:#1c2333; --gris:#6b7280; --borde:#e3e7f0;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;background:var(--fondo);color:var(--texto);padding-bottom:90px}
+header{background:linear-gradient(135deg,var(--primario),var(--primario2));color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:50;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+header h1{font-size:1.25rem;display:flex;align-items:center;gap:8px}
+header .sub{font-size:.75rem;opacity:.85;margin-top:2px}
+main{max-width:820px;margin:0 auto;padding:14px}
+.vista{display:none}.vista.activa{display:block;animation:apar .18s ease}
+@keyframes apar{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+h2{font-size:1.05rem;margin:6px 0 12px;color:var(--primario)}
+/* Tarjetas resumen */
+.resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.res{background:var(--tarjeta);border-radius:14px;padding:14px;box-shadow:0 1px 4px rgba(20,30,80,.08);border-left:5px solid var(--primario)}
+.res b{display:block;font-size:1.15rem;margin-top:4px}
+.res span{font-size:.72rem;color:var(--gris);text-transform:uppercase;letter-spacing:.4px}
+.res.verde{border-color:var(--ok)}.res.rojo{border-color:var(--peligro)}.res.teal{border-color:var(--acento)}
+/* Tarjetas cliente/préstamo */
+.tarjeta{background:var(--tarjeta);border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:0 1px 4px rgba(20,30,80,.08)}
+.tarjeta .fila1{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.tarjeta .nombre{font-weight:700;font-size:1rem}
+.tarjeta .meta{font-size:.78rem;color:var(--gris);margin-top:3px;line-height:1.5}
+.etiqueta{display:inline-block;font-size:.68rem;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}
+.et-al-dia{background:#e3f4e5;color:var(--ok)}
+.et-activo{background:#e8eaf6;color:var(--primario)}
+.et-moroso{background:#fde7e7;color:var(--peligro)}
+.et-pagado{background:#e0f2f1;color:#00796b}
+.monto{font-weight:800;font-size:1.02rem}
+.pos{color:var(--ok)}.neg{color:var(--peligro)}
+.barra{height:7px;background:#eceff4;border-radius:6px;margin-top:9px;overflow:hidden}
+.barra>div{height:100%;background:var(--acento);border-radius:6px;transition:width .3s}
+.acciones{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+/* Botones */
+button{font-family:inherit;cursor:pointer;border:none;border-radius:10px;font-weight:600}
+.btn{padding:9px 14px;font-size:.82rem;background:#eef1f8;color:var(--texto)}
+.btn-p{background:var(--primario);color:#fff}
+.btn-a{background:var(--acento);color:#fff}
+.btn-r{background:#fde7e7;color:var(--peligro)}
+.btn-v{background:#e3f4e5;color:var(--ok)}
+.btn:active{transform:scale(.97)}
+.btn-flotante{position:fixed;right:18px;bottom:88px;width:58px;height:58px;border-radius:50%;background:var(--acento);color:#fff;font-size:1.7rem;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:60}
+/* Formularios */
+.campo{margin-bottom:12px}
+.campo label{display:block;font-size:.78rem;font-weight:600;margin-bottom:4px;color:var(--primario2)}
+.campo input,.campo select,.campo textarea{width:100%;padding:11px;border:1.5px solid var(--borde);border-radius:10px;font-size:1rem;font-family:inherit;background:#fff}
+.campo input:focus,.campo select:focus{outline:none;border-color:var(--primario)}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modal-fondo{position:fixed;inset:0;background:rgba(15,20,50,.55);display:none;align-items:flex-end;justify-content:center;z-index:100;backdrop-filter:blur(2px)}
+.modal-fondo.abierta{display:flex}
+.modal{background:#fff;width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:20px 18px;max-height:92vh;overflow-y:auto}
+@media(min-width:600px){.modal-fondo{align-items:center}.modal{border-radius:20px}}
+.modal h3{color:var(--primario);margin-bottom:14px;font-size:1.1rem}
+/* Navegación inferior */
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;box-shadow:0 -2px 10px rgba(0,0,0,.12);z-index:70;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;padding:9px 2px 8px;font-size:.66rem;color:var(--gris);display:flex;flex-direction:column;align-items:center;gap:3px}
+nav button .ico{font-size:1.25rem}
+nav button.activa{color:var(--primario);font-weight:700}
+.vacio{text-align:center;color:var(--gris);padding:36px 10px;font-size:.9rem}
+.historial-item{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--borde);font-size:.85rem}
+.busca{width:100%;padding:11px;border:1.5px solid var(--borde);border-radius:10px;font-size:1rem;margin-bottom:12px}
+.toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:#22304f;color:#fff;padding:11px 20px;border-radius:24px;font-size:.85rem;z-index:200;opacity:0;transition:.3s;pointer-events:none}
+.toast.ver{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>💰 PrestaControl</h1>
+  <div class="sub" id="fechaHoy"></div>
+</header>
+
+<main>
+  <!-- ===== INICIO ===== -->
+  <section class="vista activa" id="v-inicio">
+    <h2>Resumen general</h2>
+    <div class="resumen">
+      <div class="res"><span>Prestado total</span><b id="r-prestado">$0</b></div>
+      <div class="res verde"><span>Recuperado</span><b id="r-recuperado">$0</b></div>
+      <div class="res rojo"><span>Por cobrar</span><b id="r-por-cobrar">$0</b></div>
+      <div class="res rojo"><span>Morosos</span><b id="r-morosos">0</b></div>
+      <div class="res teal"><span>Clientes</span><b id="r-clientes">0</b></div>
+      <div class="res"><span>Préstamos activos</span><b id="r-activos">0</b></div>
+    </div>
+    <h2>Próximos vencimientos</h2>
+    <div id="vencimientos"></div>
+  </section>
+
+  <!-- ===== CLIENTES ===== -->
+  <section class="vista" id="v-clientes">
+    <h2>Clientes</h2>
+    <input class="busca" id="buscarCliente" placeholder="🔍 Buscar cliente..." oninput="pintarClientes()">
+    <div id="listaClientes"></div>
+  </section>
+
+  <!-- ===== PRÉSTAMOS ===== -->
+  <section class="vista" id="v-prestamos">
+    <h2>Préstamos</h2>
+    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+      <button class="btn btn-p" onclick="filtroP='todos';pintarPrestamos()">Todos</button>
+      <button class="btn" onclick="filtroP='activos';pintarPrestamos()">Activos</button>
+      <button class="btn btn-r" onclick="filtroP='morosos';pintarPrestamos()">Morosos</button>
+      <button class="btn btn-v" onclick="filtroP='pagados';pintarPrestamos()">Pagados</button>
+    </div>
+    <div id="listaPrestamos"></div>
+  </section>
+
+  <!-- ===== HISTORIAL ===== -->
+  <section class="vista" id="v-historial">
+    <h2>Historial por cliente</h2>
+    <select class="campo" id="selHist" style="width:100%;padding:11px;border:1.5px solid var(--borde);border-radius:10px;font-size:1rem" onchange="pintarHistorial()"></select>
+    <div id="contenidoHistorial"></div>
+  </section>
+
+  <!-- ===== AJUSTES ===== -->
+  <section class="vista" id="v-ajustes">
+    <h2>Ajustes y respaldo</h2>
+    <div class="tarjeta">
+      <div class="meta">Tus datos se guardan <b>en este dispositivo</b> (funciona sin internet). Haz respaldos con frecuencia.</div>
+      <div class="acciones">
+        <button class="btn btn-p" onclick="exportar()">📥 Exportar respaldo</button>
+        <button class="btn" onclick="document.getElementById('impArch').click()">📤 Importar respaldo</button>
+        <input type="file" id="impArch" accept=".json" style="display:none" onchange="importar(event)">
+        <button class="btn btn-r" onclick="borrarTodo()">🗑 Borrar todos los datos</button>
+      </div>
+    </div>
+    <div class="tarjeta">
+      <div class="nombre">📲 Cómo instalar la aplicación</div>
+      <div class="meta" style="margin-top:6px;line-height:1.7">
+        <b>Android (Chrome):</b> menú ⋮ → «Añadir a pantalla de inicio» / «Instalar aplicación».<br>
+        <b>iPhone (Safari):</b> botón Compartir ⬆️ → «Añadir a pantalla de inicio».<br>
+        <b>Windows (Edge/Chrome):</b> icono ⊕ en la barra de direcciones → «Instalar».<br><br>
+        También puedes abrir este mismo archivo directamente en cualquier navegador (doble clic) y todo funcionará.
+      </div>
+    </div>
+  </section>
+</main>
+
+<button class="btn-flotante" id="fab" onclick="abrirNuevo()">+</button>
+
+<nav>
+  <button class="activa" data-v="v-inicio" onclick="irA('v-inicio',this)"><span class="ico">🏠</span>Inicio</button>
+  <button data-v="v-clientes" onclick="irA('v-clientes',this)"><span class="ico">👥</span>Clientes</button>
+  <button data-v="v-prestamos" onclick="irA('v-prestamos',this)"><span class="ico">💵</span>Préstamos</button>
+  <button data-v="v-historial" onclick="irA('v-historial',this)"><span class="ico">📜</span>Historial</button>
+  <button data-v="v-ajustes" onclick="irA('v-ajustes',this)"><span class="ico">⚙️</span>Ajustes</button>
+</nav>
+
+<!-- Modal nuevo/editar cliente -->
+<div class="modal-fondo" id="mCliente">
+  <div class="modal">
+    <h3 id="tituloCliente">Nuevo cliente</h3>
+    <div class="campo"><label>Nombre completo *</label><input id="c-nombre" placeholder="Ej: Juan Pérez"></div>
+    <div class="dos">
+      <div class="campo"><label>Teléfono</label><input id="c-tel" type="tel" placeholder="Opcional"></div>
+      <div class="campo"><label>Cédula / ID</label><input id="c-doc" placeholder="Opcional"></div>
+    </div>
+    <div class="campo"><label>Dirección</label><input id="c-dir" placeholder="Opcional"></div>
+    <div class="campo"><label>Notas</label><textarea id="c-notas" rows="2" placeholder="Referencias, garantías, etc."></textarea></div>
+    <div class="acciones" style="justify-content:flex-end">
+      <button class="btn" onclick="cerrar('mCliente')">Cancelar</button>
+      <button class="btn btn-p" onclick="guardarCliente()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal nuevo/editar préstamo -->
+<div class="modal-fondo" id="mPrestamo">
+  <div class="modal">
+    <h3 id="tituloPrestamo">Nuevo préstamo</h3>
+    <div class="campo"><label>Cliente *</label><select id="p-cliente"></select></div>
+    <div class="dos">
+      <div class="campo"><label>Monto prestado *</label><input id="p-monto" type="number" min="1" step="any" placeholder="0.00"></div>
+      <div class="campo"><label>Interés %</label><input id="p-interes" type="number" min="0" step="any" placeholder="0 = sin interés"></div>
+    </div>
+    <div class="dos">
+      <div class="campo"><label>Fecha préstamo *</label><input id="p-fecha" type="date"></div>
+      <div class="campo"><label>Fecha vencimiento</label><input id="p-vence" type="date"></div>
+    </div>
+    <div class="campo"><label>Notas</label><input id="p-notas" placeholder="Opcional"></div>
+    <div class="meta" id="p-total" style="color:var(--primario);font-weight:700;margin-bottom:10px"></div>
+    <div class="acciones" style="justify-content:flex-end">
+      <button class="btn" onclick="cerrar('mPrestamo')">Cancelar</button>
+      <button class="btn btn-p" onclick="guardarPrestamo()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal abono -->
+<div class="modal-fondo" id="mAbono">
+  <div class="modal">
+    <h3>Registrar abono / pago</h3>
+    <div class="meta" id="ab-info" style="margin-bottom:12px"></div>
+    <div class="dos">
+      <div class="campo"><label>Monto abonado *</label><input id="a-monto" type="number" min="0.01" step="any" placeholder="0.00"></div>
+      <div class="campo"><label>Fecha *</label><input id="a-fecha" type="date"></div>
+    </div>
+    <div class="campo"><label>Nota</label><input id="a-nota" placeholder="Opcional: efectivo, transferencia, etc."></div>
+    <div class="acciones" style="justify-content:flex-end">
+      <button class="btn" onclick="cerrar('mAbono')">Cancelar</button>
+      <button class="btn btn-a" onclick="guardarAbono()">Registrar abono</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal historial de cliente -->
+<div class="modal-fondo" id="mHist">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h3 id="h-nombre" style="margin-bottom:6px"></h3>
+      <button class="btn" onclick="cerrar('mHist')">✕</button>
+    </div>
+    <div id="h-contenido"></div>
+    <div class="acciones">
+      <button class="btn" onclick="editarClienteDesdeHist()">✏️ Editar cliente</button>
+      <button class="btn btn-p" onclick="nuevoPrestamoPara()">➕ Nuevo préstamo</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= DATOS ================= */
+const CLAVE='prestacontrol_v1';
+let db=JSON.parse(localStorage.getItem(CLAVE)||'null')||{clientes:[],prestamos:[],seq:1};
+let filtroP='todos', clienteEdit=null, prestamoEdit=null, prestamoAbono=null, histCliente=null;
+
+function guardar(){localStorage.setItem(CLAVE,JSON.stringify(db));pintarTodo();}
+function uid(){return db.seq++;}
+function hoyISO(){return new Date().toISOString().slice(0,10);}
+function fmt(n){return '$'+Number(n||0).toLocaleString('es',{maximumFractionDigits:2});}
+function ffecha(f){if(!f)return'—';const[d,a]=f.split('-');return `${d}/${a}/${f.slice(0,4)}`;}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('ver');setTimeout(()=>t.classList.remove('ver'),2200);}
+
+/* Totales de un préstamo */
+function totalPrestamo(p){return p.monto*(1+(p.interes||0)/100);}
+function totalAbonado(p){return (p.abonos||[]).reduce((s,a)=>s+a.monto,0);}
+function saldo(p){return Math.max(0,totalPrestamo(p)-totalAbonado(p));}
+function estadoPrestamo(p){
+  const s=saldo(p);
+  if(s<=0.005)return'pagado';
+  if(p.vence && p.vence<hoyISO())return'moroso';
+  return totalAbonado(p)>0?'abonando':'activo';
+}
+const ETIQ={pagado:['PAGADO','et-pagado'],moroso:['MOROSO','et-moroso'],abonando:['ABONANDO','et-activo'],activo:['AL DÍA','et-al-dia']};
+
+/* ================= NAVEGACIÓN ================= */
+function irA(id,btn){
+  document.querySelectorAll('.vista').forEach(v=>v.classList.remove('activa'));
+  document.getElementById(id).classList.add('activa');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('activa'));
+  if(btn)btn.classList.add('activa');
+  document.getElementById('fab').style.display=(id==='v-ajustes')?'none':'block';
+  window.scrollTo(0,0);
+}
+
+/* ================= PINTAR ================= */
+function pintarTodo(){pintarInicio();pintarClientes();pintarPrestamos();pintarSelHist();pintarHistorial();}
+
+function pintarInicio(){
+  let prestado=0,recuperado=0,porCobrar=0,morosos=0,activos=0;
+  db.prestamos.forEach(p=>{
+    const t=totalPrestamo(p),a=totalAbonado(p),e=estadoPrestamo(p);
+    prestado+=p.monto;recuperado+=a;porCobrar+=Math.max(0,t-a);
+    if(e==='moroso')morosos++;
+    if(e!=='pagado')activos++;
+  });
+  document.getElementById('r-prestado').textContent=fmt(prestado);
+  document.getElementById('r-recuperado').textContent=fmt(recuperado);
+  document.getElementById('r-por-cobrar').textContent=fmt(porCobrar);
+  document.getElementById('r-morosos').textContent=morosos;
+  document.getElementById('r-clientes').textContent=db.clientes.length;
+  document.getElementById('r-activos').textContent=activos;
+  const prox=db.prestamos.filter(p=>estadoPrestamo(p)!=='pagado'&&p.vence)
+    .sort((a,b)=>a.vence.localeCompare(b.vence)).slice(0,8);
+  document.getElementById('vencimientos').innerHTML=prox.length?prox.map(p=>{
+    const c=cliente(p.clienteId),e=estadoPrestamo(p),[txt,cls]=ETIQ[e];
+    return `<div class="tarjeta"><div class="fila1"><div><div class="nombre">${c?c.nombre:'?'}</div>
+    <div class="meta">Vence: ${ffecha(p.vence)} · Saldo: <b class="${e==='moroso'?'neg':'pos'}">${fmt(saldo(p))}</b></div></div>
+    <span class="etiqueta ${cls}">${txt}</span></div></div>`;
+  }).join(''):'<div class="vacio">Sin vencimientos próximos 🎉</div>';
+}
+
+function cliente(id){return db.clientes.find(c=>c.id===id);}
+function pintarClientes(){
+  const q=(document.getElementById('buscarCliente').value||'').toLowerCase();
+  const lista=db.clientes.filter(c=>c.nombre.toLowerCase().includes(q));
+  document.getElementById('listaClientes').innerHTML=lista.length?lista.map(c=>{
+    const ps=db.prestamos.filter(p=>p.clienteId===c.id);
+    const debe=ps.reduce((s,p)=>s+saldo(p),0);
+    const moroso=ps.some(p=>estadoPrestamo(p)==='moroso');
+    return `<div class="tarjeta" onclick="verHist(${c.id})" style="cursor:pointer">
+      <div class="fila1"><div class="nombre">👤 ${c.nombre}</div>
+      <span class="etiqueta ${moroso?'et-moroso':(debe>0?'et-activo':'et-al-dia')}">${moroso?'MOROSO':(debe>0?'DEBE '+fmt(debe):'AL DÍA')}</span></div>
+      <div class="meta">${c.tel?'📞 '+c.tel+' · ':''}${c.doc?'🆔 '+c.doc:''}${debe>0?` · Saldo: <b class="neg">${fmt(debe)}</b>`:''}</div></div>`;
+  }).join(''):'<div class="vacio">No hay clientes todavía.<br>Usa el botón <b>+</b> para agregar uno.</div>';
+}
+
+function pintarPrestamos(){
+  let lista=db.prestamos.slice().sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  if(filtroP==='activos')lista=lista.filter(p=>['activo','abonando'].includes(estadoPrestamo(p)));
+  if(filtroP==='morosos')lista=lista.filter(p=>estadoPrestamo(p)==='moroso');
+  if(filtroP==='pagados')lista=lista.filter(p=>estadoPrestamo(p)==='pagado');
+  document.getElementById('listaPrestamos').innerHTML=lista.length?lista.map(p=>{
+    const c=cliente(p.clienteId),t=totalPrestamo(p),a=totalAbonado(p),s=saldo(p),e=estadoPrestamo(p),[txt,cls]=ETIQ[e];
+    const pct=t>0?Math.min(100,a/t*100):0;
+    return `<div class="tarjeta">
+      <div class="fila1"><div><div class="nombre">💵 ${c?c.nombre:'?'}</div>
+      <div class="meta">Prestado: ${fmt(p.monto)}${p.interes?' + '+p.interes+'% interés = <b>'+fmt(t)+'</b>':''}<br>
+      Fecha: ${ffecha(p.fecha)} · Vence: ${ffecha(p.vence)}${p.notas?'<br>📝 '+p.notas:''}</div></div>
+      <span class="etiqueta ${cls}">${txt}</span></div>
+      <div class="meta" style="margin-top:6px">Abonado: <b class="pos">${fmt(a)}</b> · Saldo: <b class="${s>0?'neg':'pos'}">${fmt(s)}</b></div>
+      <div class="barra"><div style="width:${pct}%"></div></div>
+      <div class="acciones">
+        ${s>0?`<button class="btn btn-a" onclick="abrirAbono(${p.id})">➕ Abonar</button>`:''}
+        <button class="btn" onclick="editarPrestamo(${p.id})">✏️ Editar</button>
+        <button class="btn btn-r" onclick="borrarPrestamo(${p.id})">🗑</button>
+      </div></div>`;
+  }).join(''):'<div class="vacio">No hay préstamos en esta vista.</div>';
+}
+
+function pintarSelHist(){
+  const sel=document.getElementById('selHist');
+  sel.innerHTML='<option value="">— Elige un cliente —</option>'+db.clientes.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('');
+}
+
+function pintarHistorial(){
+  const id=+document.getElementById('selHist').value;
+  const cont=document.getElementById('contenidoHistorial');
+  if(!id){cont.innerHTML='<div class="vacio">Selecciona un cliente para ver todo su historial.</div>';return;}
+  const c=cliente(id);
+  const ps=db.prestamos.filter(p=>p.clienteId===id).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  const debe=ps.reduce((s,p)=>s+saldo(p),0);
+  const pagado=ps.reduce((s,p)=>s+totalAbonado(p),0);
+  let html=`<div class="tarjeta"><div class="nombre">👤 ${c.nombre}</div>
+    <div class="meta">${c.tel?'📞 '+c.tel+'<br>':''}${c.dir?'📍 '+c.dir+'<br>':''}${c.doc?'🆔 '+c.doc+'<br>':''}${c.notas?'📝 '+c.notas:''}</div>
+    <div class="meta" style="margin-top:8px">Total prestado: <b>${fmt(ps.reduce((s,p)=>s+p.monto,0))}</b> ·
+    Total abonado: <b class="pos">${fmt(pagado)}</b> · Saldo actual: <b class="${debe>0?'neg':'pos'}">${fmt(debe)}</b></div></div>`;
+  if(!ps.length)html+='<div class="vacio">Este cliente no tiene préstamos.</div>';
+  ps.forEach(p=>{
+    const e=estadoPrestamo(p),[txt,cls]=ETIQ[e];
+    html+=`<div class="tarjeta"><div class="fila1"><div class="nombre">💵 Préstamo ${ffecha(p.fecha)}</div><span class="etiqueta ${cls}">${txt}</span></div>
+      <div class="meta">Monto: ${fmt(p.monto)}${p.interes?' + '+p.interes+'%':''} · Total a pagar: <b>${fmt(totalPrestamo(p))}</b> · Vence: ${ffecha(p.vence)}</div>`;
+    if((p.abonos||[]).length){
+      html+='<div style="margin-top:8px;font-weight:700;font-size:.8rem;color:var(--primario2)">PAGOS REALIZADOS</div>';
+      p.abonos.slice().sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(a=>{
+        html+=`<div class="historial-item"><span>📅 ${ffecha(a.fecha)}${a.nota?' · '+a.nota:''}</span><b class="pos">+${fmt(a.monto)}</b></div>`;
+      });
+    }else html+='<div class="meta" style="margin-top:8px">Sin pagos registrados aún.</div>';
+    html+=`<div class="meta" style="margin-top:8px">Saldo de este préstamo: <b class="${saldo(p)>0?'neg':'pos'}">${fmt(saldo(p))}</b></div></div>`;
+  });
+  cont.innerHTML=html;
+}
+
+/* ================= CLIENTES ================= */
+function abrirNuevo(){
+  if(estaVista('v-clientes'))abrirModalCliente();
+  else if(estaVista('v-historial')){if(!document.getElementById('selHist').value)return toast('Elige un cliente primero');nuevoPrestamoPara();}
+  else abrirModalPrestamo();
+}
+function estaVista(id){return document.getElementById(id).classList.contains('activa');}
+function abrirModalCliente(id=null){
+  clienteEdit=id;const c=id?cliente(id):null;
+  document.getElementById('tituloCliente').textContent=c?'Editar cliente':'Nuevo cliente';
+  cNombre.value=c?c.nombre:'';cTel.value=c?c.tel||'':'';cDoc.value=c?c.doc||'':'';cDir.value=c?c.dir||'':'';cNotas.value=c?c.notas||'':'';
+  document.getElementById('mCliente').classList.add('abierta');
+}
+function guardarCliente(){
+  const n=cNombre.value.trim();
+  if(!n)return toast('Escribe el nombre del cliente');
+  if(clienteEdit){Object.assign(cliente(clienteEdit),{nombre:n,tel:cTel.value.trim(),doc:cDoc.value.trim(),dir:cDir.value.trim(),notas:cNotas.value.trim()});}
+  else db.clientes.push({id:uid(),nombre:n,tel:cTel.value.trim(),doc:cDoc.value.trim(),dir:cDir.value.trim(),notas:cNotas.value.trim()});
+  cerrar('mCliente');guardar();toast('Cliente guardado ✅');
+}
+function borrarCliente(id){
+  if(!confirm('¿Eliminar este cliente y todos sus préstamos?'))return;
+  db.prestamos=db.prestamos.filter(p=>p.clienteId!==id);
+  db.clientes=db.clientes.filter(c=>c.id!==id);
+  guardar();toast('Cliente eliminado');
+}
+
+/* ================= PRÉSTAMOS ================= */
+function abrirModalPrestamo(){
+  prestamoEdit=null;
+  const sel=document.getElementById('p-cliente');
+  sel.innerHTML=db.clientes.length?db.clientes.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join(''):'<option value="">— Primero crea un cliente —</option>';
+  pMonto.value='';pInteres.value='';pFecha.value=hoyISO();pVence.value='';pNotas.value='';actualizaTotal();
+  document.getElementById('mPrestamo').classList.add('abierta');
+}
+function nuevoPrestamoPara(){
+  cerrar('mHist');irA('v-prestamos',document.querySelectorAll('nav button')[2]);
+  abrirModalPrestamo();
+  setTimeout(()=>{document.getElementById('p-cliente').value=histCliente;},50);
+}
+function editarPrestamo(id){
+  const p=db.prestamos.find(x=>x.id===id);prestamoEdit=id;
+  const sel=document.getElementById('p-cliente');
+  sel.innerHTML=db.clientes.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('');
+  sel.value=p.clienteId;pMonto.value=p.monto;pInteres.value=p.interes||'';
+  pFecha.value=p.fecha;pVence.value=p.vence||'';pNotas.value=p.notas||'';actualizaTotal();
+  document.getElementById('mPrestamo').classList.add('abierta');
+}
+function actualizaTotal(){
+  const m=+pMonto.value||0,i=+pInteres.value||0;
+  document.getElementById('p-total').textContent=m?`Total a pagar con interés: ${fmt(m*(1+i/100))}`:'';
+}
+['p-monto','p-interes'].forEach(id=>document.addEventListener('input',e=>{if(e.target.id===id)actualizaTotal();}));
+function guardarPrestamo(){
+  const cid=+document.getElementById('p-cliente').value,m=+pMonto.value;
+  if(!cid)return toast('Primero crea un cliente');
+  if(!m||m<=0)return toast('Escribe el monto del préstamo');
+  const datos={clienteId:cid,monto:m,interes:+pInteres.value||0,fecha:pFecha.value||hoyISO(),vence:pVence.value||null,notas:pNotas.value.trim()};
+  if(prestamoEdit)Object.assign(db.prestamos.find(p=>p.id===prestamoEdit),datos);
+  else db.prestamos.push({id:uid(),...datos,abonos:[]});
+  cerrar('mPrestamo');guardar();toast('Préstamo guardado ✅');
+}
+function borrarPrestamo(id){
+  if(!confirm('¿Eliminar este préstamo y su historial de pagos?'))return;
+  db.prestamos=db.prestamos.filter(p=>p.id!==id);guardar();toast('Préstamo eliminado');
+}
+
+/* ================= ABONOS ================= */
+function abrirAbono(pid){
+  prestamoAbono=pid;const p=db.prestamos.find(x=>x.id===pid);
+  document.getElementById('ab-info').innerHTML=`Cliente: <b>${cliente(p.clienteId)?.nombre}</b> · Saldo actual: <b class="neg">${fmt(saldo(p))}</b>`;
+  aMonto.value='';aFecha.value=hoyISO();aNota.value='';
+  document.getElementById('mAbono').classList.add('abierta');
+}
+function guardarAbono(){
+  const m=+aMonto.value,p=db.prestamos.find(x=>x.id===prestamoAbono);
+  if(!m||m<=0)return toast('Escribe el monto abonado');
+  p.abonos.push({id:uid(),monto:m,fecha:aFecha.value||hoyISO(),nota:aNota.value.trim()});
+  cerrar('mAbono');guardar();
+  toast(saldo(p)<=0.005?'¡Préstamo pagado por completo! 🎉':'Abono registrado ✅');
+}
+
+/* ================= HISTORIAL MODAL ================= */
+function verHist(id){
+  histCliente=id;const c=cliente(id);
+  document.getElementById('h-nombre').textContent='👤 '+c.nombre;
+  const ps=db.prestamos.filter(p=>p.clienteId===id);
+  const debe=ps.reduce((s,p)=>s+saldo(p),0);
+  let html=`<div class="meta" style="margin-bottom:10px">${c.tel?'📞 '+c.tel+' · ':''}${debe>0?`Saldo total: <b class="neg">${fmt(debe)}</b>`:'<b class="pos">Sin deuda ✅</b>'}</div>`;
+  if(!ps.length)html+='<div class="vacio">Sin préstamos todavía.</div>';
+  ps.forEach(p=>{
+    const e=estadoPrestamo(p),[txt,cls]=ETIQ[e];
+    html+=`<div class="tarjeta" style="box-shadow:none;border:1px solid var(--borde)">
+      <div class="fila1"><div class="meta"><b>${fmt(p.monto)}</b> · ${ffecha(p.fecha)} · vence ${ffecha(p.vence)}</div><span class="etiqueta ${cls}">${txt}</span></div>
+      ${(p.abonos||[]).map(a=>`<div class="historial-item"><span>📅 ${ffecha(a.fecha)}${a.nota?' · '+a.nota:''}</span><b class="pos">+${fmt(a.monto)}</b></div>`).join('')}
+      <div class="meta" style="margin-top:6px">Saldo: <b class="${saldo(p)>0?'neg':'pos'}">${fmt(saldo(p))}</b></div></div>`;
+  });
+  document.getElementById('h-contenido').innerHTML=html;
+  document.getElementById('mHist').classList.add('abierta');
+}
+function editarClienteDesdeHist(){cerrar('mHist');abrirModalCliente(histCliente);}
+function cerrar(id){document.getElementById(id).classList.remove('abierta');}
+
+/* ================= RESPALDO ================= */
+function exportar(){
+  const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='respaldo-prestamos-'+hoyISO()+'.json';
+  a.click();toast('Respaldo descargado 📥');
+}
+function importar(ev){
+  const f=ev.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{
+    const d=JSON.parse(r.result);
+    if(!d.clientes||!d.prestamos)throw 0;
+    if(!confirm('Esto reemplaza los datos actuales. ¿Continuar?'))return;
+    db=d;guardar();toast('Respaldo importado ✅');
+  }catch{toast('Archivo no válido ❌');}};
+  r.readAsText(f);ev.target.value='';
+}
+function borrarTodo(){
+  if(!confirm('¿SEGURO? Se borrarán TODOS los clientes y préstamos de este dispositivo.'))return;
+  if(!confirm('Última confirmación: ¿borrar todo?'))return;
+  db={clientes:[],prestamos:[],seq:1};guardar();toast('Datos borrados');
+}
+
+/* ================= INICIO ================= */
+document.querySelectorAll('.modal-fondo').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('abierta');}));
+document.getElementById('fechaHoy').textContent=new Date().toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const cNombre=document.getElementById('c-nombre'),cTel=document.getElementById('c-tel'),cDoc=document.getElementById('c-doc'),cDir=document.getElementById('c-dir'),cNotas=document.getElementById('c-notas');
+const pMonto=document.getElementById('p-monto'),pInteres=document.getElementById('p-interes'),pFecha=document.getElementById('p-fecha'),pVence=document.getElementById('p-vence'),pNotas=document.getElementById('p-notas');
+const aMonto=document.getElementById('a-monto'),aFecha=document.getElementById('a-fecha'),aNota=document.getElementById('a-nota');
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+pintarTodo();
+</script>
+</body>
+</html>
